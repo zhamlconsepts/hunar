@@ -7,7 +7,7 @@ const {randomBytes}=require('node:crypto')
 const {execFile}=require('node:child_process')
 const express=require('express')
 const QRCode=require('qrcode')
-const {createApp}=require('./server')
+const {createApp}=require('./market')
 
 const privateIP=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
 function wifiAddress() {

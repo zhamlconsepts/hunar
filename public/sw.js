@@ -1,5 +1,5 @@
 // Cache only the public app and catalog images. All account and order requests go to the network.
-const version='hunar-static-1'
+const version='hunar-static-2'
 const files=[
   '/', '/style.css','/mobile.css','/app.js','/icons.js','/install.js',
   '/manifest.webmanifest','/mark.svg','/images/hero.webp',

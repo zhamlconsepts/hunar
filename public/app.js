@@ -116,7 +116,7 @@ async function load(merge=false) {
   }
   for(const id in cart) if (!product(id)?.active || isMine(product(id))) delete cart[id]
   if (!offline) fav=fav.filter(id=>product(id)?.active)
-  $('#mode').textContent=demo()?'Sinov rejimi · Pul yechilmaydi':data.mode==='sandbox'?'Payme · Sinov rejimi':'Onlayn to‘lov · Payme'
+  $('#mode').textContent=data.temporary?'Vaqtinchalik sinov · Ma’lumotlar o‘chishi mumkin':demo()?'Sinov rejimi · Pul yechilmaydi':data.mode==='sandbox'?'Payme · Sinov rejimi':'Onlayn to‘lov · Payme'
   $('#account-name').textContent=user?user.name.split(' ')[0]:'Kirish'
   $('.account').setAttribute('aria-label',user?'Profil':'Kirish')
   drawCategories()
@@ -222,6 +222,7 @@ function auth(register) {
     ${btn('demo','Sinov hisobida davom etish','user','','primary')}</div>`)
   view('auth',register?'Ro‘yxatdan o‘tish':'Hisobga kirish',`
     <form class="stack" id="auth-form">
+      ${data.temporary?'<p class="info">Bu vaqtinchalik sinov sayti. Hisob va e’lonlar o‘chishi mumkin. Haqiqiy shaxsiy ma’lumot kiritmang.</p>':''}
       <input type="hidden" name="action" value="${register?'register':'login'}">
       ${register?'<label>Ism va familiya<input name="name" autocomplete="name" required minlength="2" maxlength="60" placeholder="Ismingiz"></label>':''}
       <label>Email<input type="email" name="email" required autocomplete="email" placeholder="nom@misol.uz"></label>

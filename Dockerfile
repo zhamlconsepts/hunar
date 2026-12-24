@@ -3,7 +3,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3100 HUNAR_HOST=0.0.0.0 HUNAR_STORAGE_DIR=/var/data
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && mkdir -p /var/data && chown node:node /var/data
-COPY server.js database.js catalog.js chat.js payme.js ./
+COPY server.js market.js database.js catalog.js chat.js payme.js ./
 COPY public/ ./public/
 USER node
 EXPOSE 3100

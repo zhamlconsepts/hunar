@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const path = require('node:path')
 const fs = require('node:fs')
-const { createApp, runtimeSettings } = require('../server')
+const { createApp, runtimeSettings } = require('../market')
 
 test('Mahalliy va hosting sozlamalari',()=>{
   assert.equal(runtimeSettings({}).host,'127.0.0.1')

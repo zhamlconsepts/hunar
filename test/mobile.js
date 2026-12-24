@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {once}=require('node:events')
-const {createApp}=require('../server')
+const {createApp}=require('../market')
 const {startPreview}=require('../phone')
 async function run(){
   const storage=path.resolve(__dirname,'../storage')

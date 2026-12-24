@@ -6,6 +6,12 @@ Hunar — qo‘lda yasalgan buyumlarni sotish va ustalarga buyurtma berish uchun
 
 Loyiha Node.js 24, Express va SQLite bilan ishlaydi. Serverga yozish mumkin bo‘lgan doimiy disk kerak. SQLite va rasmlar bitta diskda saqlanadi. Bir vaqtning o‘zida bitta server nusxasini ishlating.
 
+### Vercel
+
+[Hunar sinov sahifasi](https://hunar-mu.vercel.app/) Vercel’da ishlaydi. `server.js` Express ilovasini eksport qiladi. `vercel.json` bosh sahifani `public/index.html` fayliga yo‘naltiradi. Shriftlar va rasmlar `public` ichida.
+
+Vercel funksiyasining [vaqtinchalik diski](https://vercel.com/docs/functions/runtimes) faqat bitta server nusxasiga tegishli. Shu sababli Vercel’da faqat sinov to‘lovi ishlaydi. Hisoblar, rasmlar, xabarlar va e’lonlar yo‘qolishi yoki boshqa nusxada ko‘rinmasligi mumkin. Haqiqiy ma’lumot kiritmang. Doimiy saqlash uchun diskli hosting yoki alohida ma’lumotlar bazasi va fayl ombori kerak.
+
 ### Render
 
 1. [Render boshqaruv panelida](https://dashboard.render.com/) **New → Blueprint** orqali GitHub’dagi `zhamlconsepts/hunar` repozitoriysini va `main` tarmog‘ini tanlang.

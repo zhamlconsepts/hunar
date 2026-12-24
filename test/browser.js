@@ -1,5 +1,5 @@
 const {chromium} = require('playwright-core')
-const {createApp} = require('../server')
+const {createApp} = require('../market')
 const {once} = require('node:events')
 const path = require('node:path')
 const fs = require('node:fs')
