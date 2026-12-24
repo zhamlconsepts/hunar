@@ -1,0 +1,18 @@
+services:
+  hunar:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 25s
+    ports:
+      - "127.0.0.1:${HUNAR_PORT:-3100}:3100"
+    volumes:
+      - hunar-storage:/var/data
+    environment:
+      PAYMENT_MODE: ${PAYMENT_MODE:-demo}
+      SITE_ORIGIN: ${SITE_ORIGIN:-}
+      PAYME_MERCHANT_ID: ${PAYME_MERCHANT_ID:-}
+      PAYME_KEY: ${PAYME_KEY:-}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+volumes:
+  hunar-storage:

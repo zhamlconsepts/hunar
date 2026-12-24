@@ -1,0 +1,26 @@
+{
+  "name": "hunar-market",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "phone": "node phone.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js",
+    "test:mobile": "node test/mobile.js",
+    "test:browser": "node test/browser.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/lora": "^5.3.1",
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

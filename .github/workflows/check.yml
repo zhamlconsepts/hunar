@@ -1,0 +1,39 @@
+name: Hunar checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Build and start the production container
+        run: docker compose up --detach --build --wait --wait-timeout 90
+      - name: Verify app, database and PWA assets
+        run: |
+          curl -fsS http://127.0.0.1:3100/healthz
+          curl -fsS http://127.0.0.1:3100/api/home | node -e "const data=JSON.parse(require('fs').readFileSync(0)); if(!data.products.length || data.mode!=='demo') process.exit(1)"
+          curl -fsS http://127.0.0.1:3100/manifest.webmanifest -o /dev/null
+          curl -fsS http://127.0.0.1:3100/images/hero.webp -o /dev/null
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --tail 40
+      - name: Stop the test container
+        if: always()
+        run: docker compose down

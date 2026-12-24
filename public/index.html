@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hunar">
+    <meta name="description" content="O‘zbekiston hunarmandlaridan qo‘lda yasalgan buyumlar xarid qiling. Ustaga yozing yoki o‘z buyumlaringizni soting.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/images/app-180.png">
+    <title>Hunar — Hunarmandlar bozori</title>
+    <link rel="icon" href="/mark.svg">
+    <link rel="preload" as="image" href="/images/hero.webp">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/mobile.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div id="offline" role="status" hidden>Oflayn rejim · Saqlangan katalog <button data-act="retry">Yangilash</button></div>
+    <header>
+      <nav class="wrap">
+        <a href="/" class="brand" aria-label="Hunar bosh sahifasi"><img src="/mark.svg" alt="">Hunar</a>
+        <form id="search" role="search">
+          <input id="query" type="search" enterkeyhint="search" placeholder="Buyum yoki usta qidiring..." aria-label="Buyum yoki usta qidiring" autocomplete="off">
+          <button aria-label="Qidirish" data-icon="search"></button>
+          <button class="phone-filter" type="button" data-act="filter" data-icon="filter" aria-label="Filtrlar"><b hidden id="phone-filters"></b></button>
+        </form>
+        <div class="nav-icons">
+          <button class="phone-orders" data-act="orders" aria-label="Buyurtmalarim"><span data-icon="box"></span></button>
+          <button data-act="inbox" aria-label="Xabarlar"><span data-icon="chat"><b id="unread" hidden></b></span>Xabarlar</button>
+          <button data-act="favorites" aria-label="Sevimlilar"><span data-icon="heart"><b id="liked" hidden></b></span>Sevimlilar</button>
+          <button data-act="cart" aria-label="Savat"><span data-icon="bag"><b id="count" hidden></b></span>Savat</button>
+        </div>
+        <button class="account" data-act="profile"><span data-icon="user"></span><span id="account-name">Kirish</span></button>
+        <button class="primary sell" data-act="sell" data-icon="plus">Sotish</button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="hero" aria-label="Hunar bozori">
+        <div class="intro">
+          <h1>Qo‘l mehnati,<br><em>qalb harorati</em></h1>
+          <p class="hero-copy">Mahalliy ustalardan noyob buyumlar xarid qiling<br class="wide"> yoki o‘z hunaringiz bilan daromad toping.</p>
+          <p class="phone-copy">Ustalardan xarid qiling yoki o‘z buyumingizni soting.</p>
+          <button class="primary explore" data-act="browse">Katalogni ko‘rish<span data-icon="arrow"></span></button>
+        </div>
+        <div class="feature">
+          <button data-act="feature" aria-label="Kulolchilik buyumlarini ko‘rish"><span data-icon="plus"></span></button>
+          <div class="feature-tag"><strong>Rishton kulolchiligi</strong><small>To‘plamni ko‘rish →</small></div>
+        </div>
+      </section>
+      <section id="catalog">
+        <div class="categories" aria-label="Toifalar" id="categories"></div>
+        <div class="toolbar">
+          <h2 id="heading">Siz uchun</h2>
+          <div class="tools">
+            <button class="tool" data-act="filter" data-icon="filter" aria-label="Filtrlar"><span>Filtrlar</span><b hidden id="filters"></b></button>
+            <label class="tool sort"><select id="sort" aria-label="Saralash">
+              <option value="popular">Ommabop</option><option value="new">Yangi</option>
+              <option value="cheap">Arzonidan</option><option value="dear">Qimmatidan</option>
+            </select><span data-icon="down"></span></label>
+          </div>
+        </div>
+        <div id="applied"></div>
+        <div id="grid" aria-live="polite"></div>
+        <button id="more" class="outline" hidden data-act="more">Yana ko‘rsatish<span data-icon="down"></span></button>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a href="/" class="brand"><img src="/mark.svg" alt="">Hunar</a>
+        <button data-act="install">Ilovani o‘rnatish</button>
+        <button data-act="help">Qanday ishlaydi?</button>
+        <button data-act="orders">Buyurtmalarim</button>
+        <button data-act="mine">E’lonlarim</button>
+        <small id="mode"></small>
+      </div>
+    </footer>
+    <nav id="tabs" aria-label="Asosiy menyu">
+      <button data-act="home" aria-current="page"><span data-icon="home"></span>Asosiy</button>
+      <button data-act="favorites"><span data-icon="heart"><b hidden id="phone-liked"></b></span>Sevimlilar</button>
+      <button data-act="sell"><span data-icon="plus"></span>Sotish</button>
+      <button data-act="inbox"><span data-icon="chat"><b hidden id="phone-unread"></b></span>Xabarlar</button>
+      <button data-act="profile"><span data-icon="user"></span>Profil</button>
+    </nav>
+    <dialog id="modal" aria-labelledby="title"></dialog>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>

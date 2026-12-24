@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <g id="leaf">
+      <path fill="#08665e" fill-rule="evenodd" d="M32 0Q13 13 32 25Q51 13 32 0ZM32 7Q25 13 32 19Q39 13 32 7Z"/>
+      <circle cx="42" cy="8" r="2.1" fill="#c48943"/>
+    </g>
+  </defs>
+  <use href="#leaf" transform="rotate(0 32 32)"/>
+  <use href="#leaf" transform="rotate(45 32 32)"/>
+  <use href="#leaf" transform="rotate(90 32 32)"/>
+  <use href="#leaf" transform="rotate(135 32 32)"/>
+  <use href="#leaf" transform="rotate(180 32 32)"/>
+  <use href="#leaf" transform="rotate(225 32 32)"/>
+  <use href="#leaf" transform="rotate(270 32 32)"/>
+  <use href="#leaf" transform="rotate(315 32 32)"/>
+  <path d="m32 26 6 6-6 6-6-6z" fill="#c48943"/>
+</svg>

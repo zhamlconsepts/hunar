@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: hunar
+    runtime: node
+    plan: starter
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.x"
+      - key: NODE_ENV
+        value: production
+      - key: HUNAR_STORAGE_DIR
+        value: /var/data
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: PAYMENT_MODE
+        value: demo
+    disk:
+      name: hunar-storage
+      mountPath: /var/data
+      sizeGB: 1

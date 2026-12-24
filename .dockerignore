@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!server.js
+!database.js
+!catalog.js
+!chat.js
+!payme.js
+!public/
+!public/**
