@@ -45,7 +45,7 @@ dialog .error:not(:empty){margin-bottom:4px}
   .hero::before{background:linear-gradient(90deg,#fbedda 0%,#faead3f7 32%,#fae9cecb 47%,#ffe8c833 63%,transparent 76%)}
   .intro{max-width:68%;padding:20px 0 20px 5%}
   .intro h1{font-size:clamp(26px,7.35vw,43px);line-height:1.07}
-  .hero-copy,.feature,.compact .hero{display:none}
+  .hero-copy,.feature,.compact .hero,.tutorial-btn{display:none}
   .intro .phone-copy{display:block;font-size:clamp(12px,3.3vw,15px);line-height:1.35;max-width:min(44vw,220px);margin:11px 0 15px}
   .explore{min-height:39px;font-size:13px;gap:8px;padding:0 14px}
   .explore:after,.like:after,.quick:after{content:'';position:absolute;inset:-4px}
@@ -116,6 +116,11 @@ dialog .error:not(:empty){margin-bottom:4px}
   .row>strong{max-width:38%}
   .between{flex-wrap:wrap;gap:6px}
   .body input,.body textarea,.body select{font-size:16px;min-height:46px}
+  #auth-form{gap:13px}
+  .auth-methods button{min-height:44px}
+  [data-view=auth] .center{margin-top:8px}
+  [data-view=auth] .demo-login{margin-top:9px;padding-top:13px}
+  [data-view=auth] .demo-login button,[data-view=auth] .primary{min-height:48px;white-space:normal;padding:8px 12px}
   .body label{min-width:0}
   .body .upload small{font-weight:450}
   .body .upload{gap:10px}

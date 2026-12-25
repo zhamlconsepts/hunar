@@ -42,7 +42,10 @@
           <h1>Qo‘l mehnati,<br><em>qalb harorati</em></h1>
           <p class="hero-copy">Mahalliy ustalardan noyob buyumlar xarid qiling<br class="wide"> yoki o‘z hunaringiz bilan daromad toping.</p>
           <p class="phone-copy">Ustalardan xarid qiling yoki o‘z buyumingizni soting.</p>
-          <button class="primary explore" data-act="browse">Katalogni ko‘rish<span data-icon="arrow"></span></button>
+          <div class="hero-actions">
+            <button class="primary explore" data-act="browse">Katalogni ko‘rish<span data-icon="arrow"></span></button>
+            <button class="outline tutorial-btn" data-act="help" data-icon="help">Qanday ishlaydi?</button>
+          </div>
         </div>
         <div class="feature">
           <button data-act="feature" aria-label="Kulolchilik buyumlarini ko‘rish"><span data-icon="plus"></span></button>
@@ -69,8 +72,7 @@
     <footer>
       <div class="wrap">
         <a href="/" class="brand"><img src="/mark.svg" alt="">Hunar</a>
-        <button data-act="install">Ilovani o‘rnatish</button>
-        <button data-act="help">Qanday ishlaydi?</button>
+        <button data-act="help" class="footer-tutorial" data-icon="help">Qanday ishlaydi? (Qo‘llanma)</button>
         <button data-act="orders">Buyurtmalarim</button>
         <button data-act="mine">E’lonlarim</button>
         <small id="mode"></small>

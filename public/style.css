@@ -72,6 +72,8 @@ input::placeholder,textarea::placeholder{color:#808985;font-weight:400}
 h1{font:600 clamp(50px,4.35vw,68px)/1.065 var(--serif);letter-spacing:-.045em;color:#173d37}
 h1 em{font-weight:550;color:#09665a}
 .intro p{margin:18px 0 24px;color:#3b4640;font-size:clamp(15px,1.19vw,18px);line-height:1.52;font-weight:450;letter-spacing:-.18px}
+.hero-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tutorial-btn{border-radius:40px;min-height:48px;background:#fffffff0;border-color:#d4dcd8}
 .explore{border-radius:40px;gap:18px;padding:0 23px 0 25px;min-height:48px}
 .explore .icon{width:20px}
 .feature{position:absolute;top:46%;left:65%;display:flex;align-items:center}
@@ -109,6 +111,48 @@ article{position:relative}
 .like{position:absolute;right:13px;top:13px;box-shadow:0 2px 8px #3f230e0c}
 .like .icon{width:20px;height:20px}
 .like:hover{color:#c7463a}
+.photo-count{position:absolute;left:12px;bottom:12px;padding:4px 10px;border-radius:99px;background:#102925d9;color:#fff;font-size:12px;font-weight:600;backdrop-filter:blur(4px)}
+.gallery-wrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.gallery-nav{position:absolute;top:50%;transform:translateY(-50%);background:#ffffffeb;box-shadow:0 3px 12px #0f2c2726}
+.gallery-nav.prev{left:12px}
+.gallery-nav.next{right:12px}
+.gallery-badge{position:absolute;left:12px;bottom:12px;padding:4px 11px;border-radius:99px;background:#102925d9;color:#fff;font-size:12px;font-weight:600}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.thumb-btn{width:62px;height:62px;flex:none;border-radius:10px;overflow:hidden;border:2px solid transparent;padding:0;background:#f4f2ec}
+.thumb-btn.active{border-color:var(--green)}
+.thumb-btn img{width:100%;height:100%;object-fit:cover}
+.zoom-stage{position:relative;display:grid;place-items:center}
+.angle-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.angle-chip{position:relative;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#fafbf9}
+.angle-chip img{width:100%;height:78px;object-fit:cover}
+.angle-chip span{display:block;font-size:11px;font-weight:600;text-align:center;padding:4px;color:var(--muted)}
+.angle-drop{position:absolute;top:4px;right:4px;width:24px;min-height:24px;background:#ffffffeb}
+.angle-drop .icon{width:14px;height:14px}
+.danger{color:#be413b;border-color:#e8c5c2}
+.danger:hover{background:#fdf2f1;border-color:#be413b;color:#9f2d27}
+.primary.danger-fill{background:#be413b}
+.primary.danger-fill:hover{background:#9f2d27}
+.confirm-box{display:grid;gap:10px;padding:12px 14px;border:1px solid #f0c9c6;background:#fdf4f3;border-radius:12px;font-size:13.5px;color:#872722}
+.mine-card{display:grid;gap:10px;padding:10px 0;border-bottom:1px solid #eef0ec}
+.mine-card:last-of-type{border-bottom:0}
+.mine-actions{display:flex;align-items:center;gap:8px;flex:none}
+.card-box{padding:14px;border:1px solid var(--border);border-radius:14px;background:#fafbf9}
+.card-safe{color:var(--muted);font-size:12.5px}
+.order-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card-pill{display:inline-flex;align-items:center;gap:6px;background:#eef3fb;color:#1d4273}
+.card-pill .icon{width:15px;height:15px}
+.footer-tutorial{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-weight:650}
+.footer-tutorial .icon{width:17px;height:17px}
+.tutorial-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.tut-tab{flex:none;padding:9px 14px;border-radius:99px;border:1px solid var(--border);background:#fff;font-size:13px;font-weight:600;color:var(--muted)}
+.tut-tab.active{background:var(--green);border-color:var(--green);color:#fff}
+.tut-stage{padding:18px;border:1px solid var(--border);border-radius:18px;background:#fafbf9}
+.tut-head{display:flex;align-items:center;gap:13px}
+.tut-ico{width:46px;height:46px;border-radius:14px;background:#e9f5ef;color:var(--green);display:grid;place-items:center;flex:none}
+.tut-head h3{font-size:20px;margin-top:2px}
+.tut-lead{font-size:15px;color:#3d4d48}
+.tut-list{margin:0;padding-left:20px;display:grid;gap:8px;color:#273733}
+.tut-foot{flex-wrap:wrap}
 .item-text{padding:13px 2px 0}
 .item-text h3,.by{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .item-text h3{letter-spacing:-.25px;font-weight:550}
@@ -149,6 +193,23 @@ dialog.large{width:900px}
 .upload input{opacity:0;position:absolute;inset:0;cursor:pointer}
 .upload .icon{width:29px;height:29px;margin:auto;color:var(--green);margin-bottom:7px}
 .upload img{width:94px;height:94px;object-fit:cover;border-radius:10px}
+.auth-methods{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--soft);border-radius:13px}
+.auth-methods button{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;min-height:40px;font-size:14px;color:#52645f}
+.auth-methods button:hover{color:var(--green)}
+.auth-methods button[aria-pressed=true]{background:white;color:var(--green);font-weight:650;box-shadow:0 1px 5px #103f3a21}
+#auth-form svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
+#auth-form .error{margin:0}
+#auth-form .error:empty{display:none}
+#auth-form input{min-height:46px}
+.password-field>div{position:relative;margin-top:6px}
+.password-field input{padding-right:48px}
+.password-field input::-ms-reveal{display:none}
+.password-toggle{position:absolute;right:1px;inset-block:1px;width:44px;display:grid;place-items:center;border-radius:9px;color:var(--muted)}
+.password-toggle:hover,.password-toggle:focus-visible{color:var(--green)}
+.password-field input[type=password]+button .slash{display:none}
+.unverified{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;font-weight:600;color:#8d530d}
+.unverified::before{content:"";width:6px;height:6px;border-radius:50%;background:#ce8428}
+[data-view=profile] .person>div{min-width:0;overflow-wrap:anywhere}
 .center,.demo-login{text-align:center}
 .center{font-size:14px;margin-top:15px}
 .demo-login{margin-top:15px;border-top:1px solid var(--border);padding-top:18px}
@@ -158,6 +219,7 @@ dialog.large{width:900px}
 .empty p,.help p{color:var(--muted)}
 .empty button{margin-top:8px}
 .detail{display:grid;grid-template-columns:1.03fr 1fr;gap:28px}
+.detail .gallery-wrap{align-self:start;min-width:0}
 .detail .picture{width:100%;aspect-ratio:1;align-self:start}
 .detail .stack{gap:16px}
 .detail h2{font-size:28px;letter-spacing:-.5px;margin:12px 0 7px}

@@ -10,6 +10,8 @@ const shapes = {
   plus:'<path d="M5 12h14M12 5v14"/>',
   minus:'<path d="M5 12h14"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
+  left:'<path d="m15 18-6-6 6-6"/>',
+  right:'<path d="m9 18 6-6-6-6"/>',
   arrow:'<path d="M3 12h17m-7-7 7 7-7 7"/>',
   back:'<path d="M21 12H4m7-7-7 7 7 7"/>',
   close:'<path d="m6 6 12 12M6 18 18 6"/>',
@@ -21,6 +23,7 @@ const shapes = {
   camera:'<path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
   box:'<path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/>',
   card:'<rect x="2" y="4.5" width="20" height="15" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  help:'<circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.8"/><path stroke-width="2.4" d="M12 17.2h0"/>',
   logout:'<path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/>'
 }
 export function icon(name) {

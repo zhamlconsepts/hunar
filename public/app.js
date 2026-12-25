@@ -1,4 +1,4 @@
-import {installApp} from './install.js'
+import './install.js'
 import {icon,categoryIcon} from './icons.js'
 
 const $ = selector => document.querySelector(selector)
@@ -8,22 +8,32 @@ const money = n => Number(n).toLocaleString('en-US').replaceAll(',',' ')+' so‘
 const date = time => new Date(time).toLocaleString('uz-UZ',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
 const normal = s => s.toLowerCase().replace(/['’‘`ʻʼ]/g,'').trim()
 const product = id => data.products.find(p=>p.id===Number(id))
+const productPhotos = p => (Array.isArray(p?.photos) && p.photos.length ? p.photos : p?.photo ? [p.photo] : [])
 const btn = (action,label,svg='',id='',cls='outline') => `<button class="${cls}" data-act="${action}" data-id="${id}">${svg?icon(svg):''}${label}</button>`
 const iconBtn = (action,svg,label,id='',cls='round') => `<button class="${cls}" data-act="${action}" data-id="${id}" aria-label="${label}" title="${label}">${icon(svg)}</button>`
-const photo = (p,cls='thumb') => `<img class="${cls}" src="${p.photo}" alt="${escape(p.name)}">`
+const photo = (p,cls='thumb',index=0) => {
+  const list = productPhotos(p)
+  const src = list[index] || p.photo
+  return `<img class="${cls}" src="${src}" alt="${escape(p.name)}">`
+}
 const avatar = n => `<span class="avatar">${escape(n.slice(0,1).toUpperCase())}</span>`
 const options = (list,val,offset=0) => list.map((name,i)=>`<option value="${i+offset}" ${i+offset===val?'selected':''}>${escape(name)}</option>`).join('')
 let data = {products:[],categories:[]}, user, fav = [], cart = {}, category = 0, filters = {}, favoritesOnly = false, limit=8, makerId
-let noticeTimer, activeView, afterAuth, onBack, sessionKey, checkoutItems, fromCart, currentChat, lastChat, inboxKey, fileContent
+let noticeTimer, activeView, afterAuth, onBack, sessionKey, checkoutItems, fromCart, currentChat, lastChat, inboxKey
+let uploadedPhotos = [], detailPhotoIndex = 0, detailProductId = 0, tutorialStep = 0, selectedPayMethod = 'card'
 const phone=matchMedia('(max-width:760px)')
 const scrollMode=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
 let offline=false
 const demo = () => data.mode==='demo'
 const isMine = p => user && p.seller===user.id
 
-async function api(path,body) {
+async function api(path,body,method) {
   if(offline && path!=='home') throw Error('Bu amal uchun internetga ulaning.')
-  const res = await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+  const httpMethod = method || (body ? 'POST' : 'GET')
+  const opts = httpMethod === 'GET'
+    ? {}
+    : {method:httpMethod,headers:{'Content-Type':'application/json'},body:body!==undefined?JSON.stringify(body):'{}'}
+  const res = await fetch('/api/'+path,opts)
   const json = await res.json().catch(()=>({}))
   if (!res.ok) throw Error(json.error || 'Ma’lumotlarni olishda xato yuz berdi.')
   return json
@@ -88,9 +98,8 @@ async function load(merge=false) {
   try {
     data=await api('home')
     offline=false
-    // The home response also contains account data and unpublished listings. Never cache it as-is.
-    const products=data.products.filter(p=>p.active).map(({id,category,name,price,city,photo,description,custom,artisan,active,sample})=>
-      ({id,category,name,price,city,photo,description,custom,artisan,active,sample}))
+    const products=data.products.filter(p=>p.active).map(({id,category,name,price,city,photo,photos,description,custom,artisan,active,sample})=>
+      ({id,category,name,price,city,photo,photos,description,custom,artisan,active,sample}))
     try { localStorage.setItem('hunar-public',JSON.stringify({products,categories:data.categories,mode:data.mode})) } catch {}
   } catch(e) {
     const saved=localStorage.getItem('hunar-public')
@@ -116,7 +125,7 @@ async function load(merge=false) {
   }
   for(const id in cart) if (!product(id)?.active || isMine(product(id))) delete cart[id]
   if (!offline) fav=fav.filter(id=>product(id)?.active)
-  $('#mode').textContent=data.temporary?'Vaqtinchalik sinov · Ma’lumotlar o‘chishi mumkin':demo()?'Sinov rejimi · Pul yechilmaydi':data.mode==='sandbox'?'Payme · Sinov rejimi':'Onlayn to‘lov · Payme'
+  $('#mode').textContent=data.temporary?'Sinov rejimi · Ma’lumotlar vaqtinchalik':demo()?'Sinov rejimi · Karta to‘lovi sinov uchun':data.mode==='sandbox'?'Payme · Sinov rejimi':'Onlayn to‘lov · Karta va Payme'
   $('#account-name').textContent=user?user.name.split(' ')[0]:'Kirish'
   $('.account').setAttribute('aria-label',user?'Profil':'Kirish')
   drawCategories()
@@ -150,14 +159,17 @@ function drawGrid() {
   const n=Object.values(filters).filter(Boolean).length
   badge('#filters',n)
   $('#applied').innerHTML=n || q || favoritesOnly ? `<span>${rows.length} ta buyum${q?' · “'+escape($('#query').value)+'”':''}</span>${btn('reset','Tozalash','close','','text-btn')}`:''
-  $('#grid').innerHTML=rows.slice(0,limit).map(p=>`<article>
+  $('#grid').innerHTML=rows.slice(0,limit).map(p=>{
+    const photos = productPhotos(p)
+    return `<article>
       <button class="item" data-act="detail" data-id="${p.id}">
-        <div class="picture">${photo(p,'cover')}</div>
+        <div class="picture">${photo(p,'cover')}${photos.length>1?`<span class="photo-count">${photos.length} rasm</span>`:''}</div>
         <div class="item-text"><h3>${escape(p.name)}</h3><strong>${money(p.price)}</strong>
         <span class="by">${escape(p.artisan)} <i>·</i> ${escape(p.city)}</span></div>
       </button>${heart(p)}
       ${!isMine(p) && !offline?iconBtn('quick',cart[p.id]?'check':'plus',cart[p.id]?'Savatni ochish':'Savatga qo‘shish',p.id,'quick'+(cart[p.id]?' added':'')):''}
-    </article>`).join('') || (favoritesOnly && !fav.length ?
+    </article>`
+  }).join('') || (favoritesOnly && !fav.length ?
       empty('heart','Sevimlilar ro‘yxati bo‘sh','Yoqtirgan buyumlaringizni yurakcha orqali saqlang.','reset','Buyumlarni ko‘rish'):
       empty('search','Buyum topilmadi','Boshqa nomni yozing yoki filtrlarni tozalang.','reset','Barchasini ko‘rish'))
   $('#more').hidden=rows.length<=limit
@@ -183,30 +195,84 @@ function filterView() {
   view('filter','Filtrlar',`<form id="filter-form" class="stack">
     <div class="pair">
     <label>Narx, so‘m<input type="number" placeholder="Dan" name="min" min="0" value="${filters.min||''}"></label>
-    <label> <input type="number" name="max" min="1" aria-label="Gacha" placeholder="Gacha" value="${filters.max||''}"></label></div>
+    <label> <input type="number" name="max" min="1" aria-label="Gacha" placeholder="Gacha" value="${filters.max||''}"></label></div>
     <label>Shahar<select name="city"><option value="">Barcha shaharlar</option>${cities.map(c=>`<option ${filters.city===c?'selected':''}>${escape(c)}</option>`).join('')}</select></label>
     <label>Tayyorlanishi<select name="type"><option value="">Hammasi</option><option value="0" ${filters.type==='0'?'selected':''}>Tayyor buyum</option><option value="1" ${filters.type==='1'?'selected':''}>Buyurtma asosida</option></select></label>
     <div class="pair"><button type="button" class="outline" data-act="clearFilters">Tozalash</button><button class="primary">Qo‘llash</button></div></form>`)
 }
-function detail(id) {
+
+function renderGallery(p) {
+  const photos = productPhotos(p)
+  if (detailPhotoIndex >= photos.length) detailPhotoIndex = 0
+  if (detailPhotoIndex < 0) detailPhotoIndex = Math.max(0, photos.length - 1)
+  return `<div class="gallery-wrap">
+    <div class="picture">
+      <button class="zoom" aria-label="Rasmni kattalashtirish" data-act="zoom" data-id="${p.id}">${photo(p,'cover',detailPhotoIndex)}</button>
+      ${heart(p)}
+      ${p.active?iconBtn('share','share','Ulashish',p.id,'round share'):''}
+      ${photos.length>1?`
+        ${iconBtn('prevPhoto','left','Oldingi rakurs',p.id,'round gallery-nav prev')}
+        ${iconBtn('nextPhoto','right','Keyingi rakurs',p.id,'round gallery-nav next')}
+        <span class="gallery-badge">${detailPhotoIndex+1} / ${photos.length}</span>
+      `:''}
+    </div>
+    ${photos.length>1?`<div class="thumbs" role="list">${photos.map((src,i)=>`
+      <button type="button" class="thumb-btn ${i===detailPhotoIndex?'active':''}" data-act="pickPhoto" data-id="${i}" aria-label="${i+1}-rakurs">
+        <img src="${src}" alt="${escape(p.name)} ${i+1}-rakurs">
+      </button>`).join('')}</div>`:''}
+  </div>`
+}
+
+function detail(id, keepIndex=false) {
   const p=product(id)
   if(!p) return notify('Ushbu e’lon topilmadi.')
+  if (!keepIndex || detailProductId !== p.id) detailPhotoIndex = 0
+  detailProductId = p.id
+
+  const ownerControls = `<div class="owner-actions stack">
+    <div class="pair">
+      ${btn('toggle',p.active?'Yashirish':'Qayta ko‘rsatish','',p.id,'outline')}
+      ${btn('askDelete','O‘chirish','trash',p.id,'outline danger')}
+    </div>
+    <div id="delete-confirm" class="confirm-box" hidden>
+      <span>Bu e’lon butunlay o‘chiriladi. Tasdiqlaysizmi?</span>
+      <div class="pair">
+        ${btn('cancelDelete','Bekor qilish','',p.id,'outline')}
+        ${btn('confirmDelete','Ha, o‘chirish','trash',p.id,'primary danger-fill')}
+      </div>
+    </div>
+  </div>`
+
   view('detail', data.categories[p.category],`<div class="detail">
-    <div class="picture"><button class="zoom" aria-label="Rasmni kattalashtirish" data-act="zoom" data-id="${p.id}">${photo(p,'cover')}</button>${heart(p)}
-    ${p.active && window.isSecureContext?iconBtn('share','share','Ulashish',p.id,'round share'):''}</div>
+    ${renderGallery(p)}
     <div class="stack">
     <div><span class="pill">${!p.active?'Yashirilgan':p.custom?'Buyurtma asosida':'Tayyor buyum'}</span>
     <h2>${escape(p.name)}</h2><strong class="price">${money(p.price)}</strong></div>
     <p class="description">${escape(p.description)}</p>
     <div class="person">${avatar(p.artisan)}<div><strong>${escape(p.artisan)}</strong><small>${escape(p.city)}${p.sample?' · Namuna ustasi':''}</small></div>
     ${isMine(p)?'':btn('maker','Buyumlari','',p.id,'text-btn')}</div>
-    ${offline?'<p class="info">Xarid qilish yoki yozishish uchun internetga ulaning.</p>':isMine(p)?btn('toggle',p.active?'E’lonni yashirish':'Qayta e’lon qilish','',p.id):`<div class="actions">
+    ${offline?'<p class="info">Xarid qilish yoki yozishish uchun internetga ulaning.</p>':isMine(p)?ownerControls:`<div class="actions">
       ${btn('chat','Ustaga yozish','chat',p.id)}
       ${p.active?`<div class="pair">${btn('add',cart[p.id]?'Savatda':'Savatga','bag',p.id)}${btn('buy','Sotib olish','',p.id,'primary')}</div>`:''}
       <small>Maxsus buyurtma va narxni usta bilan suhbatda kelishing.</small>
     </div>`}
     </div></div>`,'large')
   if(phone.matches && $('.detail .actions')) modal.append($('.detail .actions'))
+}
+
+function zoomView(id) {
+  const p = product(id)
+  if (!p) return
+  const photos = productPhotos(p)
+  if (detailPhotoIndex >= photos.length) detailPhotoIndex = 0
+  view('zoom', photos.length > 1 ? `Buyum rasmi (${detailPhotoIndex+1}/${photos.length})` : 'Buyum rasmi',`
+    <div class="zoom-stage">
+      <button data-act="back" class="photo-view" aria-label="Rasmni yopish">${photo(p,'full-photo',detailPhotoIndex)}</button>
+      ${photos.length>1?`
+        ${iconBtn('zoomPrev','left','Oldingi rakurs',p.id,'round gallery-nav prev')}
+        ${iconBtn('zoomNext','right','Keyingi rakurs',p.id,'round gallery-nav next')}
+      `:''}
+    </div>`,'large',()=>detail(id, true))
 }
 
 function requireUser(next) {
@@ -220,52 +286,161 @@ function auth(register) {
     <p>Sinov hisobida buyum joylashingiz, ustaga yozishingiz va buyurtma berishingiz mumkin.</p>
     <p class="info">Haqiqiy shaxsiy ma’lumot kiritmang. Pul yechilmaydi. Sinov tugagach, ma’lumotlar o‘chiriladi.</p>
     ${btn('demo','Sinov hisobida davom etish','user','','primary')}</div>`)
+  if(data.temporary) return view('auth','Sinov hisobi',`<div class="stack">
+    <p>Telefon yoki email bilan kirish hozircha faqat mahalliy serverda ishlaydi.</p>
+    <p class="info">Bu yerda hisob, e’lonlar va yozishmalar vaqtinchalik. Haqiqiy shaxsiy ma’lumot kiritmang. Pul yechilmaydi.</p>
+    ${btn('demo','Sinov hisobida davom etish','user','','primary')}</div>`)
+  const previous=modal.open && $('#auth-form')
   view('auth',register?'Ro‘yxatdan o‘tish':'Hisobga kirish',`
-    <form class="stack" id="auth-form">
-      ${data.temporary?'<p class="info">Bu vaqtinchalik sinov sayti. Hisob va e’lonlar o‘chishi mumkin. Haqiqiy shaxsiy ma’lumot kiritmang.</p>':''}
+    <form class="stack" id="auth-form" method="post" novalidate>
+      <div class="auth-methods" role="group" aria-label="Kirish usuli">
+        <button type="button" data-method="email" aria-pressed="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="m3 6 9 7 9-7"/></svg>Email
+        </button>
+        <button type="button" data-method="phone" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M11 18.5h2"/></svg>Telefon
+        </button>
+      </div>
       <input type="hidden" name="action" value="${register?'register':'login'}">
       ${register?'<label>Ism va familiya<input name="name" autocomplete="name" required minlength="2" maxlength="60" placeholder="Ismingiz"></label>':''}
-      <label>Email<input type="email" name="email" required autocomplete="email" placeholder="nom@misol.uz"></label>
-      <label>Parol<input type="password" name="password" autocomplete="${register?'new':'current'}-password" placeholder="Kamida 8 ta belgi" minlength="8" maxlength="128" required></label>
+      <label>Email<input type="email" name="email" autocomplete="${register?'email':'username'}" autocapitalize="none" spellcheck="false" placeholder="nom@misol.uz" required></label>
+      <label hidden>Telefon raqami<input type="tel" name="phone" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="+998 90 123 45 67" required disabled></label>
+      <div class="password-field">
+        <label for="auth-password">Parol</label>
+        <div>
+          <input id="auth-password" type="password" name="password" autocomplete="${register?'new':'current'}-password" autocapitalize="none" spellcheck="false" placeholder="${register?'Kamida 8 ta belgi':'Parolingiz'}" minlength="8" maxlength="128" required>
+          <button type="button" class="password-toggle" aria-controls="auth-password" aria-label="Parolni ko‘rsatish">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="m3 3 18 18"/></svg>
+          </button>
+        </div>
+      </div>
       <button class="primary">${register?'Ro‘yxatdan o‘tish':'Kirish'}</button>
     </form>
     <div class="center">${register?'Hisobingiz bormi?':'Yangi foydalanuvchimisiz?'} ${btn(register?'login':'register',register?'Kirish':'Ro‘yxatdan o‘tish','','','text-btn')}</div>
     ${demo()?`<div class="demo-login">${btn('demo','Sinov hisobida davom etish','user')}<small>Vaqtinchalik hisobdan chiqqach, unga qayta kirib bo‘lmaydi.</small></div>`:''}`)
+  const form=$('#auth-form'), message=modal.querySelector('.error')
+  form.querySelector('.primary').before(message)
+  function selectMethod(method) {
+    for(const button of form.querySelectorAll('[data-method]')) {
+      const field=form.elements[button.dataset.method]
+      const selected=button.dataset.method===method
+      button.setAttribute('aria-pressed',String(selected))
+      field.disabled=!selected
+      field.closest('label').hidden=!selected
+    }
+    message.textContent=''
+  }
+  if(previous) {
+    for(const key of ['email','phone']) form.elements[key].value=previous.elements[key].value
+    selectMethod(previous.elements.phone.disabled?'email':'phone')
+  }
+  for(const button of form.querySelectorAll('[data-method]')) {
+    button.onclick=()=>selectMethod(button.dataset.method)
+  }
+  const toggle=form.querySelector('.password-toggle'), password=form.elements.password
+  toggle.onclick=()=>{
+    const reveal=password.type==='password'
+    password.type=reveal?'text':'password'
+    toggle.setAttribute('aria-label',reveal?'Parolni yashirish':'Parolni ko‘rsatish')
+  }
+  form.oninput=()=>{message.textContent=''}
+}
+function validateAccount(form,input) {
+  function invalid(key,message) {
+    form.elements[key].focus()
+    throw Error(message)
+  }
+  if(input.action==='register' && input.name.trim().length<2) invalid('name','Ismingizni kiriting. Kamida 2 ta belgi kerak.')
+  if('phone' in input) {
+    const digits=input.phone.replace(/[\s()-]/g,'').match(/^(?:\+?998)?(\d{9})$/)
+    if(!digits) invalid('phone','Telefon raqamini +998 90 123 45 67 shaklida kiriting.')
+    input.phone='+998'+digits[1]
+  } else if(!form.elements.email.validity.valid || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) {
+    invalid('email','Email manzilingizni to‘g‘ri kiriting.')
+  }
+  if(input.password.length<8) invalid('password','Parol kamida 8 ta belgidan iborat bo‘lishi kerak.')
 }
 async function login(values) {
   await api('auth',values)
   await load(true)
+  if(!user) throw Error('Hisobga kirib bo‘lmadi. Brauzerda cookie fayllariga ruxsat bering va qayta urining.')
   const next=afterAuth
   afterAuth=null
   if(next) await next()
   else close()
 }
 function profile() {
+  const contact=user.email || user.phone
   view('profile','Mening hisobim',`<div class="stack">
-    <div class="person">${avatar(user.name)}<div><strong>${escape(user.name)}</strong><small>${escape(user.email||'Vaqtinchalik hisob')}</small></div></div>
-    ${btn('orders','Buyurtmalarim','box')}${btn('mine','E’lonlarim','bag')}${btn('inbox','Xabarlar','chat')}
-    ${btn('sell','Buyum sotish','plus','','primary')}${btn('install','Ilovani o‘rnatish','install')}${btn('logout','Hisobdan chiqish','logout','','text-btn')}</div>`)
+    <div class="person">${avatar(user.name)}<div><strong>${escape(user.name)}</strong>
+      <small>${escape(contact || 'Vaqtinchalik hisob')}</small>
+      ${contact && !user.verified?'<span class="unverified">Tasdiqlanmagan</span>':''}
+    </div></div>
+    ${btn('orders','Buyurtmalarim','box')}${btn('mine','E’lonlarim','bag')}${btn('inbox','Xabarlar','chat')}${btn('help','Qanday ishlaydi?','help')}
+    ${btn('sell','Buyum sotish','plus','','primary')}${btn('logout','Hisobdan chiqish','logout','','text-btn')}</div>`)
 }
+
+function renderSellPhotos() {
+  const preview = $('#preview')
+  const listEl = $('#photo-list')
+  if (!preview || !listEl) return
+  if (uploadedPhotos.length) {
+    preview.src = uploadedPhotos[0]
+    preview.hidden = false
+  } else {
+    preview.removeAttribute('src')
+    preview.hidden = true
+  }
+  listEl.hidden = uploadedPhotos.length === 0
+  listEl.innerHTML = uploadedPhotos.map((src, idx) => `
+    <div class="angle-chip">
+      <img src="${src}" alt="${idx+1}-rakurs">
+      <span>${idx === 0 ? 'Asosiy' : (idx+1)+'-rakurs'}</span>
+      <button type="button" class="round angle-drop" data-act="dropPhoto" data-id="${idx}" aria-label="Rasmni olib tashlash">${icon('close')}</button>
+    </div>
+  `).join('')
+  const countEl = $('#photo-count-hint')
+  if (countEl) {
+    countEl.textContent = `${uploadedPhotos.length}/5 rasm yuklandi · Har xil rakursdan qo‘shish mumkin`
+  }
+}
+
 function sell() {
-  fileContent=''
+  uploadedPhotos = []
   view('sell','Buyum sotish',`<form class="stack" id="sell-form">
-    <label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" id="file" required>
-    <img id="preview" hidden alt="Buyum rasmi"><div>${icon('camera')}<strong>Rasm yuklash</strong><small>JPG, PNG yoki WebP · 20 MB gacha</small></div></label>
+    <label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" id="file" multiple>
+    <img id="preview" hidden alt="Buyum rasmi"><div>${icon('camera')}<strong>Rasmlar yuklash (1–5 ta rakurs)</strong>
+    <small id="photo-count-hint">Oldindan, yonidan va yaqindan rasm tanlang · JPG, PNG yoki WebP</small></div></label>
+    <div id="photo-list" class="angle-strip" hidden></div>
     <label class="snap">${icon('camera')}Kamerada olish<input id="camera" type="file" accept="image/*" capture="environment"></label>
     <label>Buyum nomi<input required minlength="3" maxlength="90" name="name" placeholder="Masalan, adras ko‘ylak"></label>
     <div class="pair"><label>Toifa<select name="category" required><option value="">Tanlang</option>${options(data.categories.slice(1),category,1)}</select></label>
-    <label>Narx, so‘m<input required type="number" name="price" min="1000" max="1000000000" placeholder="250000"></label></div>
+    <label>Narx, so‘m<input required type="number" name="price" min="1000" max="1000000000" placeholder="95000"></label></div>
     <div class="pair"><label>Shahar yoki tuman<input required name="city" minlength="2" maxlength="60" placeholder="Buxoro"></label>
     <label>Tayyorlanishi<select name="custom"><option value="0">Tayyor buyum</option><option value="1">Buyurtma asosida</option></select></label></div>
     <label>Tavsif<textarea required minlength="10" maxlength="1400" name="description" rows="3" placeholder="Materiali, o‘lchami, tayyorlash va yetkazish muddati..."></textarea></label>
     <button class="primary">E’lonni joylash</button></form>`,'medium')
 }
+
 function mine() {
   const own = data.products.filter(isMine)
-  view('mine','E’lonlarim',own.length ? `<div class="stack">${own.map(p=>`<div class="row">${photo(p)}<button data-act="detail" data-id="${p.id}"><strong>${escape(p.name)}</strong><small>${money(p.price)}</small></button>
-    ${btn('toggle',p.active?'Yashirish':'Ko‘rsatish','',p.id,'text-btn')}</div>`).join('')}${btn('sell','Buyum sotish','plus','','primary')}</div>`:
+  view('mine','E’lonlarim',own.length ? `<div class="stack">${own.map(p=>`<div class="mine-card">
+    <div class="row">${photo(p)}<button data-act="detail" data-id="${p.id}"><strong>${escape(p.name)}</strong><small>${money(p.price)}${p.active?'':' · Yashirilgan'}</small></button>
+    <div class="mine-actions">
+      ${btn('toggle',p.active?'Yashirish':'Ko‘rsatish','',p.id,'text-btn')}
+      ${iconBtn('askDeleteMine','trash','O‘chirish',p.id,'round danger')}
+    </div></div>
+    <div class="confirm-box" data-confirm-id="${p.id}" hidden>
+      <span>O‘chirilsinmi?</span>
+      <div class="pair">
+        ${btn('cancelDeleteMine','Yo‘q','',p.id,'outline')}
+        ${btn('confirmDelete','Ha, o‘chirish','trash',p.id,'primary danger-fill')}
+      </div>
+    </div>
+  </div>`).join('')}${btn('sell','Buyum sotish','plus','','primary')}</div>`:
     empty('bag','Hozircha e’lonlar yo‘q','Buyumingiz rasmini yuklang va narxini belgilang.','sell','Buyum sotish'),'medium',profile)
 }
+
 function cartLines() {
   return Object.entries(cart).map(([id,quantity])=>({id:Number(id),quantity}))
 }
@@ -284,22 +459,119 @@ function cartView() {
     ${btn('checkout','Buyurtma berish','card','','primary')}${btn('browse','Xaridni davom ettirish','','','text-btn')}</div>`:
     empty('bag','Savat bo‘sh','Siz qo‘shgan buyumlar shu yerda ko‘rinadi.'),'medium')
 }
+
+function detectBrandClient(digits) {
+  if (/^(8600|5614|6262)/.test(digits)) return 'Uzcard'
+  if (/^9860/.test(digits)) return 'Humo'
+  if (/^4/.test(digits)) return 'Visa'
+  if (/^5[1-5]/.test(digits)) return 'Mastercard'
+  return 'Karta'
+}
+
+function bindCardInputs() {
+  const form = $('#checkout-form')
+  if (!form) return
+  const numInput = form.elements.cardNumber
+  const expInput = form.elements.cardExpiry
+  const cvcInput = form.elements.cardCvc
+  const brandPill = $('#card-brand')
+  const cvcWrap = $('#cvc-wrap')
+
+  const updateCardUi = () => {
+    const digits = (numInput.value || '').replace(/\D/g, '').slice(0, 16)
+    numInput.value = digits.replace(/(.{4})/g, '$1 ').trim()
+    const brand = digits.length ? detectBrandClient(digits) : 'Uzcard / Humo'
+    if (brandPill) brandPill.textContent = brand
+    const needsCvc = brand === 'Visa' || brand === 'Mastercard'
+    if (cvcInput) {
+      cvcInput.required = selectedPayMethod === 'card' && needsCvc
+      if (cvcWrap) cvcWrap.querySelector('small').textContent = needsCvc ? 'Visa/MC uchun shart' : 'Uzcard/Humo uchun ixtiyoriy'
+    }
+  }
+
+  numInput?.addEventListener('input', updateCardUi)
+  expInput?.addEventListener('input', () => {
+    const d = expInput.value.replace(/\D/g, '').slice(0, 4)
+    expInput.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d
+  })
+  cvcInput?.addEventListener('input', () => {
+    cvcInput.value = cvcInput.value.replace(/\D/g, '').slice(0, 4)
+  })
+  updateCardUi()
+}
+
+function setPayMethod(method) {
+  selectedPayMethod = method
+  const form = $('#checkout-form')
+  if (!form) return
+  for (const b of form.querySelectorAll('[data-pay]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.pay === method))
+  }
+  const cardBox = $('#card-box')
+  const submitBtn = $('#checkout-submit')
+  const isCard = method === 'card'
+  if (cardBox) cardBox.hidden = !isCard
+  if (form.elements.cardNumber) form.elements.cardNumber.required = isCard
+  if (form.elements.cardExpiry) form.elements.cardExpiry.required = isCard
+  if (submitBtn) {
+    submitBtn.textContent = isCard
+      ? 'Karta bilan to‘lash · ' + money(sum(checkoutItems))
+      : method === 'payme'
+        ? 'Payme orqali to‘lash'
+        : 'Sinov buyurtmasini tasdiqlash'
+  }
+  bindCardInputs()
+}
+
 function checkout(lines,isCart=false) {
   if(!lines.length || lines.some(l=>!product(l.id)?.active || isMine(product(l.id)))) return notify('Savatni qayta tekshiring.')
   checkoutItems=lines
   fromCart=isCart
+  selectedPayMethod = 'card'
   const test=data.mode!=='live'
-  view('checkout','Buyurtma berish',`<form class="stack" id="checkout-form">
+  view('checkout','Buyurtma va To‘lov',`<form class="stack" id="checkout-form" novalidate>
     ${lines.map(l=>`<div class="row">${photo(product(l.id))}<div><strong>${escape(product(l.id).name)}</strong>
     <small>${l.offer?'Kelishilgan narx':l.quantity+' dona'}</small></div><strong>${money(l.quantity*(l.price||product(l.id).price))}</strong></div>`).join('')}
-    <label>Yetkazib berish manzili<input name="address" autocomplete="street-address" placeholder="${demo()?'Sinov uchun ixtiyoriy':'Shahar, ko‘cha, uy'}" ${demo()?'':'required minlength="6"'} maxlength="240"></label>
-    <label>Telefon raqami<input name="phone" type="tel" autocomplete="tel" placeholder="${demo()?'Sinov uchun ixtiyoriy':'+998'}" maxlength="22" ${demo()?'':'required'}></label>
+    <label>Yetkazib berish manzili<input name="address" autocomplete="street-address" placeholder="${demo()?'Masalan: Toshkent, Chilonzor 5':'Shahar, ko‘cha, uy'}" ${demo()?'':'required minlength="6"'} maxlength="240"></label>
+    <label>Telefon raqami<input name="phone" type="tel" autocomplete="tel" placeholder="${demo()?'+998 90 123 45 67':'+998'}" maxlength="22" ${demo()?'':'required'}></label>
     <label>Ustaga izoh<textarea name="note" rows="2" maxlength="500" placeholder="O‘lcham, rang yoki yetkazish bo‘yicha istaklar..."></textarea></label>
-    <div class="info"><strong>${icon('card')} ${demo()?'Onlayn to‘lov · Sinov':test?'Payme · Sinov':'Payme orqali onlayn to‘lov'}</strong>
-    <small>${test?'Pul yechilmaydi. Haqiqiy shaxsiy ma’lumot kiritmang.':'Karta ma’lumotlarini Payme sahifasida kiritasiz.'}</small></div>
+
+    <div class="pay-section stack">
+      <div class="between">
+        <strong>To‘lov usuli</strong>
+        ${demo()?btn('fillCard','Sinov kartasini to‘ldirish','','','text-btn'):''}
+      </div>
+      <div class="auth-methods" role="group" aria-label="To‘lov usuli">
+        <button type="button" data-act="payMethod" data-pay="card" data-id="card" aria-pressed="true">${icon('card')}Karta bilan</button>
+        <button type="button" data-act="payMethod" data-pay="${demo()?'demo':'payme'}" data-id="${demo()?'demo':'payme'}" aria-pressed="false">${demo()?'Kartasiz (Sinov)':'Payme orqali'}</button>
+      </div>
+
+      <div id="card-box" class="card-box stack">
+        <div class="between">
+          <small>Bank kartasi ma’lumotlari</small>
+          <span id="card-brand" class="pill">Uzcard / Humo</span>
+        </div>
+        <label>Karta raqami
+          <input name="cardNumber" inputmode="numeric" autocomplete="cc-number" placeholder="8600 0000 0000 0000" maxlength="19" required>
+        </label>
+        <div class="pair">
+          <label>Amal qilish muddati
+            <input name="cardExpiry" inputmode="numeric" autocomplete="cc-exp" placeholder="12/28" maxlength="5" required>
+          </label>
+          <label id="cvc-wrap">CVC / CVV
+            <input name="cardCvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4">
+            <small>Uzcard/Humo uchun ixtiyoriy</small>
+          </label>
+        </div>
+        <small class="card-safe">${test?'Sinov to‘lovi — real pul yechilmaydi. Karta raqami bazada ochiq saqlanmaydi.':'Karta ma’lumotlari himoyalangan.'}</small>
+      </div>
+    </div>
+
     <div class="total">Jami <strong>${money(sum(lines))}</strong></div>
-    <button class="primary">${demo()?'Sinov to‘lovini tasdiqlash':'Payme orqali to‘lash'}</button></form>`,'medium',isCart?cartView:undefined)
+    <button id="checkout-submit" class="primary">Karta bilan to‘lash · ${money(sum(lines))}</button></form>`,'medium',isCart?cartView:undefined)
+  bindCardInputs()
 }
+
 async function orders() {
   const rows = await api('orders')
   const states = {new:'Tayyorlanmoqda',shipped:'Yuborildi',delivered:'Topshirildi'}
@@ -310,13 +582,115 @@ async function orders() {
     const shipLabel=seller && o.state==='new'?'Yubordim':!seller && o.state==='shipped'?'Qabul qildim':''
     return `<section class="order stack"><div class="between"><strong>№ ${o.order_id} · ${seller?'Sotuv':'Xarid'}</strong><small>${date(o.created)}</small></div>
       <div class="row">${photo(o)}<div><strong>${escape(o.name)}</strong><small>${o.quantity} dona · ${escape(seller?o.customer:o.artisan)}</small></div><strong>${money(o.price*o.quantity)}</strong></div>
-      <div><span class="pill">${payLabels[o.status]}${visible?' · '+states[o.state]:''}</span></div>
+      <div class="order-badges"><span class="pill">${payLabels[o.status]}${visible?' · '+states[o.state]:''}</span>
+      ${o.card_mask?`<span class="pill card-pill">${icon('card')}${escape(o.card_mask)}</span>`:''}</div>
       ${[o.address,o.phone,o.note].filter(Boolean).map(v=>`<p>${escape(v)}</p>`).join('')}
       <div class="between">${visible?btn('orderChat','Yozish','chat',o.product+'-'+o.buyer,'text-btn'):''}
       ${o.url?`<a class="primary" href="${escape(o.url)}">To‘lash · ${money(o.total)}</a>`:''}
       ${visible && shipLabel?btn('ship',shipLabel,'check',o.id):''}</div></section>`
   }).join('')}</div>`:empty('box','Buyurtmalar hali yo‘q','Xarid va sotuvlaringiz shu yerda ko‘rinadi.'),'medium',profile)
 }
+
+function tutorialView(stepIndex=0) {
+  const steps = [
+    {
+      tab: '1. Katalog va Qidiruv',
+      ico: 'search',
+      title: 'Kerakli hunarmandchilik buyumini toping',
+      lead: 'Bosh sahifada toifalar, qidiruv satri va narx filtrlari orqali buyumlarni tez topasiz.',
+      bullets: [
+        'Yuqoridan kategoriya tanlang (Kulolchilik, Kiyimlar, Mebel va h.k.).',
+        'Qidiruv maydoniga buyum yoki usta ismini yozing.',
+        'Filtrlar tugmasi bilan narx oralig‘i (so‘m) va shaharni tanlang.',
+        'Buyum kartasini bosib, uni har xil rakursdagi rasmlari bilan ko‘ring.'
+      ],
+      cta: btn('browse','Katalogga o‘tish','arrow','','primary')
+    },
+    {
+      tab: '2. Ustaga yozish',
+      ico: 'chat',
+      title: 'Usta bilan yozishing va narx kelishing',
+      lead: 'Maxsus o‘lcham, rang yoki chegirma kerak bo‘lsa, bevosita usta bilan suhbatlashing.',
+      bullets: [
+        'Buyum sahifasida «Ustaga yozish» tugmasini bosing.',
+        '«Narx taklif qilish» orqali o‘zingiz istagan narxni yuboring.',
+        'Usta taklifni qabul qilsa, suhbat ichidan «Buyurtma berish» tugmasi chiqadi.',
+        'Namuna ustalar savollaringizga avtomatik javob qaytaradi.'
+      ],
+      cta: btn('inbox','Xabarlarni ochish','chat','','primary')
+    },
+    {
+      tab: '3. Karta bilan to‘lash',
+      ico: 'card',
+      title: 'Savat va bank kartasi orqali xarid qiling',
+      lead: 'Bir nechta buyumni savatga yig‘ing yoki darhol «Sotib olish» orqali karta bilan to‘lang.',
+      bullets: [
+        'Uzcard (8600...), Humo (9860...), Visa yoki Mastercard kartasini kiriting.',
+        'Sinov paytida «Sinov kartasini to‘ldirish» tugmasi bilan 1 bosishda tekshiring.',
+        'To‘lovdan keyin «Buyurtmalarim» bo‘limida holat «To‘langan» bo‘lib ko‘rinadi.',
+        'Usta buyumni yuborgach «Yubordim», siz olgach «Qabul qildim» tugmasini bosasiz.'
+      ],
+      cta: btn('cart','Savatni ko‘rish','bag','','primary')
+    },
+    {
+      tab: '4. Sotish va Rakurslar',
+      ico: 'camera',
+      title: 'O‘z buyumingizni bir nechta rakursdan joylang',
+      lead: 'Sotuvchi bo‘lish uchun alohida sayt shart emas — shu hisobdan «Sotish» tugmasini bosing.',
+      bullets: [
+        '«Sotish» oynasida 1 tadan 5 tagacha rasm yuklang (oldi, yoni, yaqindan).',
+        'Narxni, shaharni va buyum tayyor yoki buyurtma asosidaligini belgilang.',
+        'E’lon joylangach xaridorlar rasmlar orasida bemalol aylantirib ko‘ra oladi.',
+        'Mijozlar yozgan xabarlar tepa menyudagi «Xabarlar»ga tushadi.'
+      ],
+      cta: btn('sell','Buyum qo‘shish','plus','','primary')
+    },
+    {
+      tab: '5. Boshqarish va O‘chirish',
+      ico: 'trash',
+      title: 'Qo‘shilgan e’lonlarni yashiring yoki o‘chiring',
+      lead: 'Joylagan buyumlaringizni istalgan vaqtda boshqarishingiz mumkin.',
+      bullets: [
+        'Hisobingizda «E’lonlarim» bo‘limiga yoki o‘z buyumingiz sahifasiga kiring.',
+        'Vaqtincha to‘xtatish uchun «Yashirish», qayta chiqarish uchun «Ko‘rsatish» ni bosing.',
+        'Buyumni butunlay olib tashlash uchun «O‘chirish» tugmasini bosing va tasdiqlang.',
+        'Agar buyumga buyurtma bo‘lgan bo‘lsa, buyurtma tarixi saqlangan holda e’lon katalogdan o‘chiriladi.'
+      ],
+      cta: btn('mine','E’lonlarimni ochish','bag','','primary')
+    }
+  ]
+
+  tutorialStep = Math.max(0, Math.min(steps.length - 1, Number(stepIndex) || 0))
+  const cur = steps[tutorialStep]
+
+  view('help','Hunar — Qanday ishlaydi?',`
+    <div class="tutorial-wrap stack">
+      <div class="tutorial-tabs" role="tablist">
+        ${steps.map((s,i)=>`<button type="button" class="tut-tab ${i===tutorialStep?'active':''}" data-act="tutStep" data-id="${i}">${escape(s.tab)}</button>`).join('')}
+      </div>
+      <div class="tut-stage stack">
+        <div class="tut-head">
+          <span class="tut-ico">${icon(cur.ico)}</span>
+          <div>
+            <small>BOSQICH ${tutorialStep+1} / ${steps.length}</small>
+            <h3>${escape(cur.title)}</h3>
+          </div>
+        </div>
+        <p class="tut-lead">${escape(cur.lead)}</p>
+        <ol class="tut-list">${cur.bullets.map(b=>`<li>${escape(b)}</li>`).join('')}</ol>
+        ${demo()?'<p class="info">Sinov rejimi faol: haqiqiy pul yechilmaydi, barcha funksiyalarni bemalol sinab ko‘rishingiz mumkin.</p>':''}
+      </div>
+      <div class="between tut-foot">
+        <div class="pair">
+          ${tutorialStep>0?btn('tutStep','← Oldingi','',tutorialStep-1,'outline'):'<span></span>'}
+          ${tutorialStep<steps.length-1?btn('tutStep','Keyingi →','',tutorialStep+1,'outline'):''}
+        </div>
+        ${cur.cta}
+      </div>
+    </div>
+  `,'large')
+}
+
 function other(c) {return isMine(c)?c.customer:c.artisan}
 async function refreshInbox(open=false) {
   if(!user) return badge('#unread',0)
@@ -375,8 +749,8 @@ async function send(values) {
   await api('chats/'+id,values)
   if(activeView==='thread' && currentChat.chat.id===id) await thread(id,true)
 }
+
 const actions={
-  install:()=>installApp(view,notify),
   retry:()=>load(),
   home:()=>{reset();window.scrollTo({top:0,behavior:scrollMode})},
   quick:id=>{
@@ -385,15 +759,24 @@ const actions={
     drawGrid()
     notify('Savatga qo‘shildi')
   },
-  zoom:id=>view('zoom','Buyum rasmi',`<button data-act="back" class="photo-view" aria-label="Rasmni yopish">${photo(product(id),'full-photo')}</button>`,'large',()=>detail(id)),
+  zoom:id=>zoomView(id),
+  zoomPrev:id=>{detailPhotoIndex--;zoomView(id)},
+  zoomNext:id=>{detailPhotoIndex++;zoomView(id)},
+  prevPhoto:id=>{detailPhotoIndex--;detail(id,true)},
+  nextPhoto:id=>{detailPhotoIndex++;detail(id,true)},
+  pickPhoto:idx=>{detailPhotoIndex=Number(idx);detail(detailProductId,true)},
+  dropPhoto:idx=>{uploadedPhotos.splice(Number(idx),1);renderSellPhotos()},
   share:async id=>{
     const url=new URL('/?item='+id,location.origin).href
     try{
       if(navigator.share) return await navigator.share({title:product(id).name,url})
-      await navigator.clipboard.writeText(url)
-      notify('Havola nusxalandi.')
+      if(navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url)
+        return notify('Havola nusxalandi.')
+      }
+      throw Object.assign(new Error('manual'), {name:'ManualCopy'})
     }catch(e){
-      if(e.name!=='AbortError') view('link','Buyum havolasi',`<label>Nusxalash uchun havolani tanlang<input readonly value="${escape(url)}"></label>`,'',()=>detail(id))
+      if(e.name!=='AbortError') view('link','Buyum havolasi',`<label>Nusxalash uchun havolani tanlang<input readonly value="${escape(url)}"></label>`,'',()=>detail(id,true))
     }
   },
   close, back:()=>onBack?.(), browse:()=>{reset();browse()},reset,
@@ -414,15 +797,41 @@ const actions={
     if(activeView==='detail') modal.querySelector('.like').outerHTML=heart(product(id))
   },
   detail,profile:()=>requireUser(profile),login:()=>auth(false),register:()=>auth(true),demo:()=>login({action:'demo'}),
-  logout:async()=>{await api('logout',{});close();reset();await load();notify('Hisobdan chiqdingiz.')},
+  logout:async()=>{user=null;badge('#unread',0);await api('logout',{});close();reset();await load();notify('Hisobdan chiqdingiz.')},
   sell:()=>requireUser(sell),mine:()=>requireUser(mine),
-  toggle:async id=>{await api('visibility',{id:Number(id)});await load();mine()},
+  toggle:async id=>{await api('visibility',{id:Number(id)});await load();if(activeView==='detail') detail(id,true); else mine()},
+  askDelete:()=>{const box=$('#delete-confirm'); if(box) box.hidden=false},
+  cancelDelete:()=>{const box=$('#delete-confirm'); if(box) box.hidden=true},
+  askDeleteMine:id=>{const box=modal.querySelector(`[data-confirm-id="${id}"]`); if(box) box.hidden=false},
+  cancelDeleteMine:id=>{const box=modal.querySelector(`[data-confirm-id="${id}"]`); if(box) box.hidden=true},
+  confirmDelete:async id=>{
+    const numId=Number(id)
+    await api('products/'+numId, undefined, 'DELETE')
+    fav = fav.filter(n=>n!==numId)
+    delete cart[numId]
+    await load()
+    notify('E’lon o‘chirildi.')
+    if(activeView==='mine' || !product(numId)) {
+      if(activeView==='detail') close()
+      else mine()
+    }
+  },
   add:id=>{cart[id]=cart[id] || 1;drawGrid();cartView()},cart:cartView,
   minus:id=>{if(--cart[id]<=0) delete cart[id];drawGrid();cartView()},
   plus:id=>{if(cart[id]<50) cart[id]++;drawGrid();cartView()},
   remove:id=>{delete cart[id];drawGrid();cartView()},
   checkout:()=>requireUser(()=>checkout(cartLines(),true)),
   buy:id=>requireUser(()=>checkout([{id:Number(id),quantity:1}])),
+  payMethod:method=>setPayMethod(method),
+  fillCard:()=>{
+    const f=$('#checkout-form')
+    if(!f) return
+    f.elements.cardNumber.value='8600 1234 5678 9010'
+    f.elements.cardExpiry.value='12/28'
+    f.elements.cardCvc.value='123'
+    setPayMethod('card')
+    notify('Sinov kartasi to‘ldirildi.')
+  },
   orders:()=>requireUser(orders),
   ship:async id=>{await api('ship',{id:Number(id)});await orders()},
   chat:id=>requireUser(()=>startChat(id)),
@@ -441,12 +850,10 @@ const actions={
     const offer=currentChat.messages.find(m=>m.id===Number(id))
     checkout([{id:currentChat.chat.product,price:offer.amount,quantity:1,offer:offer.id}])
   },
-  help:()=>view('help','Qanday ishlaydi?',`<div class="stack help">
-    <h3>Xarid qilish</h3><p>Toifani tanlang yoki buyum nomini qidiring. «Savatga» bilan bir nechta buyumni jamlang. To‘lov faqat onlayn.</p>
-    <h3>Buyurtma va narx</h3><p>«Ustaga yozish» orqali rang, o‘lcham, yetkazish manzili va muddatini kelishing. «Narx taklif qilish» orqali bir dona buyum uchun narx yuboring. Taklif qabul qilingach, suhbatdagi «Buyurtma berish» tugmasini bosing.</p>
-    <h3>Sotish</h3><p>«Sotish» orqali rasm, tavsif va narx qo‘shing. «Xabarlar»da mijozlar bilan kelishing. Profilingizda buyurtmalar va e’lonlarni boshqaring.</p>
-    ${demo()?'<p class="info">Bu sinov bozori. Namunaviy ustalar avtomatik javob beradi. To‘lovlar va yetkazish sinov uchun.</p>':''}</div>`)
+  help:()=>tutorialView(0),
+  tutStep:id=>tutorialView(Number(id))
 }
+
 document.addEventListener('error',event=>{
   const img=event.target
   if(img.tagName==='IMG' && img.getAttribute('src')?.startsWith('/photos/')){
@@ -479,17 +886,43 @@ document.addEventListener('submit',async event=>{
         if(input.min && input.max && Number(input.min)>Number(input.max)) throw Error('Eng kichik narx eng katta narxdan oshmasin.')
         filters=input;limit=8;drawGrid();close();break
       case 'auth-form':
+        validateAccount(form,input)
         await login(input);break
       case 'sell-form': {
-        if(!fileContent) throw Error('Avval rasm yuklang.')
-        const {id}=await api('products',{...input,photo:fileContent,custom:Number(input.custom),category:Number(input.category),price:Number(input.price)})
+        if(!uploadedPhotos.length) throw Error('Kamida 1 ta rasm yuklang.')
+        const {id}=await api('products',{...input,photo:uploadedPhotos[0],photos:uploadedPhotos,custom:Number(input.custom),category:Number(input.category),price:Number(input.price)})
         reset();await load();detail(id);$('#title').textContent='E’loningiz joylandi';break
       }
       case 'checkout-form': {
-        const response=await api('orders',{...input,items:checkoutItems})
+        const payload = {
+          address: input.address || '',
+          phone: input.phone || '',
+          note: input.note || '',
+          items: checkoutItems,
+          paymentMethod: selectedPayMethod
+        }
+        if (selectedPayMethod === 'card') {
+          const digits = String(input.cardNumber || '').replace(/\D/g, '')
+          if (!/^\d{16}$/.test(digits)) throw Error('Karta raqamini to‘liq kiriting (16 ta raqam).')
+          if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(String(input.cardExpiry || '').trim())) {
+            throw Error('Amal qilish muddatini OO/YY shaklida kiriting (masalan, 12/28).')
+          }
+          payload.card = {
+            number: digits,
+            expiry: String(input.cardExpiry).trim(),
+            cvc: String(input.cardCvc || '').trim()
+          }
+        }
+        const response=await api('orders',payload)
         if(fromCart) {cart={};drawGrid()}
         if(response.url) {location.assign(response.url);return}
-        view('done','Buyurtma № '+response.id,empty('check','Sinov buyurtmasi yaratildi',money(response.total)+' · Pul yechilmadi.','orders','Buyurtmalarim'))
+        const doneTitle = response.status === 'paid'
+          ? 'To‘lov muvaffaqiyatli amalga oshirildi'
+          : 'Sinov buyurtmasi yaratildi'
+        const doneSub = response.cardMask
+          ? `${money(response.total)} · ${response.cardMask}`
+          : `${money(response.total)} · Pul yechilmadi.`
+        view('done','Buyurtma № '+response.id,empty('check',doneTitle,doneSub,'orders','Buyurtmalarim'))
         break
       }
       case 'message-form':
@@ -503,6 +936,7 @@ document.addEventListener('submit',async event=>{
   } catch(e) {error(e)}
   finally {if (submit) submit.disabled=false}
 })
+
 async function readPhoto(file) {
   let blob=file
   if(file.size>1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)){
@@ -529,34 +963,40 @@ async function readPhoto(file) {
     reader.readAsDataURL(blob)
   })
 }
+
 let uploadNumber=0
 document.addEventListener('change',async event=>{
-  const file=event.target.files?.[0]
-  if(!['file','camera'].includes(event.target.id) || !file) return
+  const files=Array.from(event.target.files || [])
+  if(!['file','camera'].includes(event.target.id) || !files.length) return
   const current=++uploadNumber
   const submit=$('#sell-form button.primary')
-  fileContent=''
-  $('#preview').hidden=true
-  $('#file').required=false
   submit.disabled=true
-  submit.textContent='Rasm tayyorlanmoqda…'
+  submit.textContent='Rasmlar tayyorlanmoqda…'
   const err=modal.querySelector('.error')
   err.textContent=''
   try{
-    if(file.size>20*1024*1024 || !['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)) {
-      err.textContent='20 MB dan kichik JPG, PNG yoki WebP rasm tanlang.'
+    const remaining = 5 - uploadedPhotos.length
+    if (remaining <= 0) {
+      err.textContent='Ko‘pi bilan 5 ta rasm yuklash mumkin.'
       return
     }
-    const value=await readPhoto(file)
-    if(!submit.isConnected || current!==uploadNumber) return
-    fileContent=value
-    $('#preview').src=value
-    $('#preview').hidden=false
+    const batch = files.slice(0, remaining)
+    for (const file of batch) {
+      if(file.size>20*1024*1024 || !['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)) {
+        err.textContent='20 MB dan kichik JPG, PNG yoki WebP rasm tanlang.'
+        continue
+      }
+      const value=await readPhoto(file)
+      if(!submit.isConnected || current!==uploadNumber) return
+      uploadedPhotos.push(value)
+    }
+    renderSellPhotos()
   } catch {err.textContent='Rasmni o‘qib bo‘lmadi. JPG yoki PNG tanlang.'}
   finally {
     if(current===uploadNumber) {
       submit.disabled=false
       submit.textContent='E’lonni joylash'
+      event.target.value=''
     }
   }
 })
@@ -615,6 +1055,7 @@ load().then(()=>{
   const item=Number(params.get('item'))
   if(location.search || history.state?.hunarPanel) history.replaceState(null,'','/')
   if(params.has('orders')) return requireUser(orders)
+  if(target==='help') return tutorialView(0)
   if(['sell','inbox','cart'].includes(target)) return actions[target]()
   if(item) detail(item)
 }).catch(error)

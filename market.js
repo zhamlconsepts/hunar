@@ -3,7 +3,7 @@ const path = require('node:path')
 const os = require('node:os')
 const fs = require('node:fs')
 const crypto = require('node:crypto')
-const scrypt = require('node:util').promisify(crypto.scrypt)
+const {authRoutes} = require('./auth')
 const sharp = require('sharp')
 const {openDatabase} = require('./database')
 const {categories} = require('./catalog')
@@ -20,6 +20,46 @@ function num(value, max = 1e9, min = 1) {
   check(Number.isSafeInteger(value) && value >= min && value <= max)
   return value
 }
+function parsePhotos(row) {
+  if (row.photos) {
+    try {
+      const list = JSON.parse(row.photos)
+      if (Array.isArray(list) && list.length) return list
+    } catch {}
+  }
+  return row.photo ? [row.photo] : []
+}
+function detectCardBrand(digits) {
+  if (/^(8600|5614|6262)/.test(digits)) return 'Uzcard'
+  if (/^9860/.test(digits)) return 'Humo'
+  if (/^4/.test(digits)) return 'Visa'
+  if (/^5[1-5]/.test(digits)) return 'Mastercard'
+  return 'Karta'
+}
+function validateCard(card) {
+  check(card && typeof card === 'object', 'Karta ma’lumotlarini kiriting.')
+  const digits = String(card.number || '').replace(/\D/g, '')
+  check(/^\d{16}$/.test(digits), 'Karta raqami 16 ta raqamdan iborat bo‘lishi kerak.')
+  const expiry = String(card.expiry || '').trim()
+  const expMatch = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(expiry)
+  check(expMatch, 'Amal qilish muddatini OO/YY shaklida kiriting (masalan, 12/28).')
+  const now = new Date()
+  const expYear = 2000 + Number(expMatch[2])
+  const expMonth = Number(expMatch[1])
+  const curYear = now.getFullYear()
+  const curMonth = now.getMonth() + 1
+  check(expYear > curYear || (expYear === curYear && expMonth >= curMonth), 'Karta amal qilish muddati tugagan.')
+  const brand = detectCardBrand(digits)
+  if (brand === 'Visa' || brand === 'Mastercard') {
+    const cvc = String(card.cvc || '').trim()
+    check(/^\d{3,4}$/.test(cvc), 'Visa/Mastercard uchun 3 xonali CVC kodini kiriting.')
+  }
+  return {
+    brand,
+    mask: `${brand} •••• ${digits.slice(-4)}`
+  }
+}
+
 function createApp(config = {}, app = express()) {
   const {mode = 'demo', storageRoot = path.join(__dirname, 'storage'), dir = path.join(storageRoot, mode)} = config
   const demo = mode === 'demo'
@@ -30,7 +70,8 @@ function createApp(config = {}, app = express()) {
   if (relative !== '..' && !relative.startsWith('..'+path.sep) && !path.isAbsolute(relative)) {
     throw Error('HUNAR_STORAGE_DIR public papkasidan tashqarida bo‘lishi kerak.')
   }
-  fs.mkdirSync(path.join(dir,'photos'), {recursive:true})
+  const photosDir = path.join(dir,'photos')
+  fs.mkdirSync(photosDir, {recursive:true})
   const db = openDatabase(path.join(dir,'hunar.db'),demo)
   const {get,all,run,tx} = db
   app.locals.db = db
@@ -54,7 +95,7 @@ function createApp(config = {}, app = express()) {
   app.use(express.static(path.join(__dirname,'public')))
   app.get('/photos/:file',(req,res)=>{
     if(!/^[a-f0-9-]{36}\.webp$/.test(req.params.file)) return res.sendStatus(404)
-    res.sendFile(req.params.file,{root:path.join(dir,'photos'),immutable:true,maxAge:'7d'})
+    res.sendFile(req.params.file,{root:photosDir,immutable:true,maxAge:'7d'})
   })
   if (!demo) {
     app.use('/payme', express.json({type:'*/*'}))
@@ -65,101 +106,108 @@ function createApp(config = {}, app = express()) {
     if (req.method !== 'GET') {
       check(req.is('application/json') && req.get('sec-fetch-site') !== 'cross-site', 'So‘rovga ruxsat yo‘q.', 403)
     }
-    req.token = req.headers.cookie?.match(/(?:^|;\s*)hunar=([a-f0-9]{64})(?:;|$)/)?.[1]
-    if (req.token) req.user = get('SELECT id,name,email FROM users JOIN sessions ON user=id WHERE token=? AND expires>?',req.token,Date.now())
     next()
   })
+  app.use(['/api/auth','/api/logout'],express.json({limit:'8kb'}))
+  const authPersistent = authRoutes(app,db,config,demo)
   app.use('/api/products',(req,res,next)=>{
     check(req.user,'Hisobingizga kiring.',401)
     next()
-  },express.json({limit:'9mb'}))
+  },express.json({limit:'25mb'}))
   app.use('/api',express.json({limit:'64kb'}))
 
   const catalogSQL = `SELECT p.*, u.name AS artisan, u.sample FROM products p JOIN users u ON u.id=p.seller`
   app.get('/api/home', (req,res) => {
-    const products = all(catalogSQL+' WHERE active=1 OR seller=? ORDER BY sample, CASE WHEN sample THEN p.id ELSE -p.id END',req.user?.id || 0)
-    res.json({products,categories,user:req.user || null,mode,preview:Boolean(config.preview),temporary:Boolean(config.serverless)})
-  })
-  const attempts = new Map()
-  const cookie = {httpOnly:true,sameSite:'lax',secure:!demo || Boolean(config.secureCookies),path:'/'}
-  let lastCleanup = 0
-  app.post('/api/auth', async(req,res) => {
-    const now = Date.now()
-    if (now-lastCleanup > 60000) {
-      for(const [ip,times] of attempts) if(times.at(-1)<now-60000) attempts.delete(ip)
-      lastCleanup=now
-    }
-    const recent = (attempts.get(req.ip)||[]).filter(t => t>now-60_000)
-    check(recent.length<30,'Bir daqiqadan so‘ng qayta urinib ko‘ring.',429)
-    attempts.set(req.ip,[...recent,now])
-    const {action,email,password,name} = req.body
-    if(config.preview) check(action==='demo','Wi-Fi sinovida vaqtinchalik hisobdan foydalaning.')
-    let id
-    if (action === 'demo' && demo) {
-      id = run("INSERT INTO users (name) VALUES ('Sinov foydalanuvchisi')").lastInsertRowid
-    } else {
-      const mail = str(email,5,180).toLowerCase()
-      check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail),'Email manzilini tekshiring.')
-      check(typeof password==='string' && password.length>=8 && password.length<=128,'Parol 8–128 ta belgidan iborat bo‘lsin.')
-      const row = get('SELECT * FROM users WHERE email=?',mail)
-      const salt = row?.password.split(':')[0] || crypto.randomBytes(16).toString('hex')
-      const key = await scrypt(password,salt,64)
-      if (action === 'register') {
-        check(!get('SELECT id FROM users WHERE email=?',mail),'Ushbu email band. Hisobingizga kiring.',409)
-        id = run('INSERT INTO users(name,email,password) VALUES (?,?,?)',str(name,2,60),mail,salt+':'+key.toString('hex')).lastInsertRowid
-      } else {
-        check(action==='login' && row && crypto.timingSafeEqual(key, Buffer.from(row.password.split(':')[1],'hex')),'Email yoki parol noto‘g‘ri.',401)
-        id = row.id
-      }
-    }
-    const token = crypto.randomBytes(32).toString('hex')
-    const maxAge = 30*86400000
-    run('DELETE FROM sessions WHERE expires<=? OR token=?',now,req.token || '')
-    run('INSERT INTO sessions VALUES (?,?,?)',token,id,now+maxAge)
-    res.cookie('hunar',token,{...cookie,maxAge}).json({ok:true})
+    const rows = all(catalogSQL+' WHERE COALESCE(p.deleted,0)=0 AND (p.active=1 OR p.seller=?) ORDER BY u.sample, CASE WHEN u.sample THEN p.id ELSE -p.id END',req.user?.id || 0)
+    const products = rows.map(row => ({...row, photos: parsePhotos(row)}))
+    res.json({products,categories,user:req.user || null,mode,authPersistent,preview:Boolean(config.preview),temporary:Boolean(config.serverless)})
   })
   app.use('/api',(req,res,next) => {
     check(req.user,'Hisobingizga kiring.',401)
     req.uid=req.user.id
     next()
   })
-  app.post('/api/logout',(req,res) => {
-    run('DELETE FROM sessions WHERE token=?',req.token)
-    res.clearCookie('hunar',cookie).json({ok:true})
-  })
+
   app.post('/api/products', async(req,res) => {
-    const {name,description,category,city,price,custom,photo} = req.body
+    const {name,description,category,city,price,custom,photo,photos} = req.body
     const values = [req.uid,str(name,3,90),str(description,10,1400),num(category,categories.length-1),str(city,2,60),num(price,1e9,1000),custom?1:0]
-    check(typeof photo==='string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(photo),'JPG, PNG yoki WebP rasm yuklang.')
-    const file = crypto.randomUUID()+'.webp'
+    const rawList = Array.isArray(photos) && photos.length ? photos : photo ? [photo] : []
+    check(rawList.length >= 1 && rawList.length <= 5, 'Kamida 1 ta va ko‘pi bilan 5 ta rasm yuklang.')
+
+    const savedFiles = []
     try {
-      const img = sharp(Buffer.from(photo.split(',')[1],'base64'),{limitInputPixels:40000000})
-      const {format} = await img.metadata()
-      check(['jpeg','png','webp'].includes(format))
-      await img.rotate().resize(1200,1200,{fit:'inside',withoutEnlargement:true}).webp({quality:88}).toFile(path.join(dir,'photos',file))
-    } catch {
+      for (const raw of rawList) {
+        check(typeof raw === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(raw), 'JPG, PNG yoki WebP rasm yuklang.')
+        const file = crypto.randomUUID()+'.webp'
+        const img = sharp(Buffer.from(raw.split(',')[1],'base64'),{limitInputPixels:40000000})
+        const {format} = await img.metadata()
+        check(['jpeg','png','webp'].includes(format))
+        await img.rotate().resize(1200,1200,{fit:'inside',withoutEnlargement:true}).webp({quality:88}).toFile(path.join(photosDir,file))
+        savedFiles.push(file)
+      }
+    } catch (e) {
+      for (const file of savedFiles) {
+        fs.rmSync(path.join(photosDir, file), {force: true})
+      }
+      if (e.userMessage) throw e
       check(false,'Rasmni o‘qib bo‘lmadi. Boshqa rasm tanlang.')
     }
-    const result = run('INSERT INTO products(seller,name,description,category,city,price,custom,photo) VALUES(?,?,?,?,?,?,?,?)',...values,'/photos/'+file)
-    res.json({id:result.lastInsertRowid})
+
+    const savedUrls = savedFiles.map(file => '/photos/'+file)
+    const result = run(
+      'INSERT INTO products(seller,name,description,category,city,price,custom,photo,photos) VALUES(?,?,?,?,?,?,?,?,?)',
+      ...values, savedUrls[0], JSON.stringify(savedUrls)
+    )
+    res.json({id:result.lastInsertRowid, photo:savedUrls[0], photos:savedUrls})
   })
+
+  function removeProduct(req, res, productId) {
+    const id = num(productId)
+    const existing = get('SELECT * FROM products WHERE id=? AND seller=? AND COALESCE(deleted,0)=0', id, req.uid)
+    check(existing, 'E’lon topilmadi.', 404)
+    const hasOrders = Boolean(get('SELECT 1 FROM items WHERE product=? LIMIT 1', id))
+
+    tx(() => {
+      if (hasOrders) {
+        run('UPDATE products SET active=0, deleted=1 WHERE id=? AND seller=?', id, req.uid)
+      } else {
+        run('DELETE FROM messages WHERE chat IN (SELECT id FROM chats WHERE product=?)', id)
+        run('DELETE FROM chats WHERE product=?', id)
+        run('DELETE FROM products WHERE id=? AND seller=?', id, req.uid)
+      }
+    })
+
+    if (!hasOrders) {
+      for (const url of parsePhotos(existing)) {
+        const match = /^\/photos\/([a-f0-9-]{36}\.webp)$/.exec(url)
+        if (match) fs.rmSync(path.join(photosDir, match[1]), {force: true})
+      }
+    }
+    res.json({ok:true, deletedId:id})
+  }
+
+  app.delete('/api/products/:id', (req,res) => removeProduct(req, res, Number(req.params.id)))
+  app.post('/api/products/delete', (req,res) => removeProduct(req, res, Number(req.body?.id)))
+
   app.post('/api/visibility',(req,res) => {
-    check(run('UPDATE products SET active=1-active WHERE id=? AND seller=?',num(req.body.id),req.uid).changes,'E’lon topilmadi.',404)
+    check(run('UPDATE products SET active=1-active WHERE id=? AND seller=? AND COALESCE(deleted,0)=0',num(req.body.id),req.uid).changes,'E’lon topilmadi.',404)
     res.json({ok:true})
   })
 
   require('./chat')(app,db)
 
   app.post('/api/orders',(req,res) => {
-    const {items,note='',address='',phone=''} = req.body
+    const {items,note='',address='',phone='',paymentMethod='demo',card=null} = req.body
     check(Array.isArray(items) && items.length>=1 && items.length<=50)
+    const isCardPay = paymentMethod === 'card' || Boolean(card)
+    const cardInfo = isCardPay ? validateCard(card) : null
     const delivery = str(address,demo?0:6,240)
     const contact = str(phone,0,22)
     if (!demo) check(/^\+?\d{9,15}$/.test(contact.replace(/[ ()-]/g,'')),'Telefon raqamingizni tekshiring.')
     const order = tx(() => {
       let total = 0
       const lines = items.map(item => {
-        const p = get('SELECT * FROM products WHERE active=1 AND id=?',num(item.id))
+        const p = get('SELECT * FROM products WHERE active=1 AND COALESCE(deleted,0)=0 AND id=?',num(item.id))
         check(p && p.seller !== req.uid,'Bu buyumni xarid qilib bo‘lmaydi.')
         const quantity = num(item.quantity,50)
         let price = p.price
@@ -173,15 +221,26 @@ function createApp(config = {}, app = express()) {
         total += price*quantity
         return [p.id,quantity,price,item.offer || null]
       })
-      const id = run('INSERT INTO orders(buyer,total,created,address,phone,status,note,mode) VALUES (?,?,?,?,?,?,?,?)',
-        req.uid,total,Date.now(),delivery,contact,demo?'demo':'pending',str(note,0,500),mode).lastInsertRowid
+      const orderStatus = isCardPay && demo ? 'paid' : (demo ? 'demo' : 'pending')
+      const methodLabel = isCardPay ? 'card' : (demo ? 'demo' : 'payme')
+      const now = Date.now()
+      const id = run(
+        'INSERT INTO orders(buyer,total,created,address,phone,status,note,mode,payment_method,card_mask) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        req.uid,total,now,delivery,contact,orderStatus,str(note,0,500),mode,methodLabel,cardInfo?.mask || null
+      ).lastInsertRowid
       for (const line of lines) run('INSERT INTO items(order_id,product,quantity,price,offer) VALUES(?,?,?,?,?)',id,...line)
-      return {id,total}
+      if (isCardPay && demo) {
+        run('INSERT INTO payments(id,order_id,time,amount,create_time,perform_time,state) VALUES (?,?,?,?,?,?,2)',
+          'card_'+crypto.randomUUID(), id, now, total*100, now, now)
+      }
+      return {id,total,status:orderStatus,paymentMethod:methodLabel,cardMask:cardInfo?.mask || null}
     })
-    res.json({...order,url:demo?null:checkoutURL(config,order)})
+    const payUrl = demo || (isCardPay && order.status === 'paid') ? null : checkoutURL(config,order)
+    res.json({...order,url:payUrl})
   })
   app.get('/api/orders',(req,res) => {
     const rows = all(`SELECT i.*, o.buyer, o.status, o.note, o.created, o.address, o.phone, o.total,
+        o.payment_method, o.card_mask,
         p.seller, p.name, p.photo, b.name AS customer, s.name AS artisan,
         (SELECT id FROM chats WHERE buyer=o.buyer AND product=i.product) AS chat
       FROM items i JOIN orders o ON i.order_id=o.id JOIN products p ON p.id=i.product

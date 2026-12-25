@@ -129,3 +129,65 @@ test('Payme test rejimida summani tekshirish, tasdiqlash, qaytarish va takroriy 
   assert.equal((await buyer('/api/orders'))[0].status,'refunded')
   assert.equal((await call('GetStatement',{from:0,to:Date.now()})).result.transactions.length,3)
 })
+
+test('Bir nechta rakurs rasm, e’lonni o‘chirish va karta bilan to‘lash',async t=>{
+  const {seller,buyer,register,id}=await fixture(t)
+  const img1='data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,'../public/images/1.webp')).toString('base64')
+  const img2='data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,'../public/images/2.webp')).toString('base64')
+
+  // Multi-angle listing
+  const created=await seller('/api/products',{
+    name:'Ikki rakursli ko‘za',
+    price:95000,
+    description:'Oldindan va yonidan rasmga olingan sopol ko‘za.',
+    city:'Rishton',
+    category:3,
+    photos:[img1,img2]
+  })
+  assert.equal(created.photos.length,2)
+  const home=await buyer('/api/home')
+  const multi=home.products.find(p=>p.id===created.id)
+  assert.equal(multi.photos.length,2)
+
+  // Non-owner cannot delete
+  await buyer('/api/products/'+created.id,undefined,404)
+  const other=await register('boshqa')
+  await other('/api/products/delete',{id:created.id},404)
+
+  // Card validation errors -> 400
+  await buyer('/api/orders',{items:[{id:created.id,quantity:1}],paymentMethod:'card',card:{number:'1234',expiry:'12/28'}},400)
+  await buyer('/api/orders',{items:[{id:created.id,quantity:1}],paymentMethod:'card',card:{number:'8600123456789010',expiry:'01/20'}},400)
+
+  // Valid Uzcard card payment -> paid + masked card
+  const paidOrder=await buyer('/api/orders',{
+    items:[{id:created.id,quantity:1}],
+    paymentMethod:'card',
+    card:{number:'8600 1234 5678 9010',expiry:'12/28'}
+  })
+  assert.equal(paidOrder.status,'paid')
+  assert.equal(paidOrder.cardMask,'Uzcard •••• 9010')
+  assert.equal(paidOrder.url,null)
+
+  const buyerOrders=await buyer('/api/orders')
+  assert.equal(buyerOrders[0].card_mask,'Uzcard •••• 9010')
+
+  // Delete product WITHOUT orders -> hard deleted
+  const noOrderItem=await seller('/api/products',{
+    name:'Buyurtmasiz buyum',
+    price:55000,
+    description:'Tez orada o‘chiriladigan namuna buyum.',
+    city:'Xiva',
+    category:8,
+    photo:img1
+  })
+  await seller('/api/products/delete',{id:noOrderItem.id})
+  assert.equal((await buyer('/api/home')).products.some(p=>p.id===noOrderItem.id),false)
+
+  // Delete product WITH existing order -> hidden from home, order preserved
+  await seller('/api/products/delete',{id:created.id})
+  assert.equal((await buyer('/api/home')).products.some(p=>p.id===created.id),false)
+  assert.equal((await buyer('/api/orders')).some(o=>o.product===created.id),true)
+
+  // Seeded prices check (<= 250 000)
+  assert.ok(home.products.filter(p=>p.sample).every(p=>p.price<=250000))
+})

@@ -3,6 +3,7 @@
 !package-lock.json
 !server.js
 !market.js
+!auth.js
 !database.js
 !catalog.js
 !chat.js

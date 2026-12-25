@@ -17,7 +17,7 @@ function openDatabase(file, samples) {
     CREATE TABLE IF NOT EXISTS products (
       id INTEGER PRIMARY KEY, seller INTEGER REFERENCES users, name TEXT, city TEXT,
       category INTEGER, price INTEGER, description TEXT, custom INTEGER, photo TEXT,
-      active INTEGER DEFAULT 1
+      photos TEXT, active INTEGER DEFAULT 1, deleted INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS chats (
       id INTEGER PRIMARY KEY, buyer INTEGER REFERENCES users, product INTEGER REFERENCES products,
@@ -30,7 +30,8 @@ function openDatabase(file, samples) {
     CREATE INDEX IF NOT EXISTS chat_messages ON messages(chat, id);
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY, buyer INTEGER REFERENCES users, total INTEGER, created INTEGER,
-      address TEXT, phone TEXT, status TEXT, note TEXT, mode TEXT
+      address TEXT, phone TEXT, status TEXT, note TEXT, mode TEXT,
+      payment_method TEXT DEFAULT 'demo', card_mask TEXT
     );
     CREATE TABLE IF NOT EXISTS items (
       id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders, product INTEGER REFERENCES products,
@@ -54,7 +55,24 @@ function openDatabase(file, samples) {
       throw e
     }
   }
-  if (samples) tx(() => seed(db))
+  tx(() => {
+    const userFields = db.prepare('PRAGMA table_info(users)').all().map(row => row.name)
+    if (!userFields.includes('phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT')
+
+    const productFields = db.prepare('PRAGMA table_info(products)').all().map(row => row.name)
+    if (!productFields.includes('photos')) db.exec('ALTER TABLE products ADD COLUMN photos TEXT')
+    if (!productFields.includes('deleted')) db.exec('ALTER TABLE products ADD COLUMN deleted INTEGER DEFAULT 0')
+
+    const orderFields = db.prepare('PRAGMA table_info(orders)').all().map(row => row.name)
+    if (!orderFields.includes('payment_method')) db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT DEFAULT 'demo'")
+    if (!orderFields.includes('card_mask')) db.exec('ALTER TABLE orders ADD COLUMN card_mask TEXT')
+
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS user_phone ON users(phone);
+      CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
+    `)
+    if (samples) seed(db)
+  })
   return {
     get: (sql, ...values) => db.prepare(sql).get(...values),
     all: (sql, ...values) => db.prepare(sql).all(...values),
